@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mystic Shell Shuffle - Glow Edition</title>
+    <style>
+        :root {
+            --bg-dark: #050410;
+            --dynamic-color: #f1c40f; /* Managed by JS */
+            --gold-glow: rgba(241, 196, 15, 0.4);
+        }
+
+        body {
+            margin: 0;
+            font-family: 'Segoe UI', Arial, sans-serif;
+            background: var(--bg-dark);
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+
+        /* --- THE RUNNING GLOW CONTAINER --- */
+        .main-card {
+            position: relative;
+            width: 95%;
+            max-width: 1000px;
+            height: 85vh;
+            background: #0a0a0a;
+            border-radius: 30px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            overflow: hidden; /* Clips the spinning snake */
+            box-shadow: 0 0 50px rgba(0,0,0,0.9);
+        }
+
+        /* The Spinning Light "Snake" */
+        .main-card::before {
+            content: '';
+            position: absolute;
+            width: 200%; 
+            height: 200%;
+            background: conic-gradient(
+                transparent, 
+                var(--dynamic-color), 
+                transparent 30%
+            );
+            animation: rotateGlow 3s linear infinite;
+            z-index: 0;
+        }
+
+        /* The Inner Background (Creates the border effect) */
+        .main-card::after {
+            content: '';
+            position: absolute;
+            inset: 4px; /* Thickness of the glow border */
+            background: var(--bg-dark);
+            border-radius: 28px;
+            z-index: 1;
+        }
+
+        /* Content Layer */
+        .content-layer {
+            position: relative;
+            z-index: 2;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 40px;
+            box-sizing: border-box;
+            overflow-y: auto;
+        }
+
+        @keyframes rotateGlow {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* --- UI ELEMENTS --- */
+        .label-header { 
+            color: var(--dynamic-color); 
+            letter-spacing: 3px; 
+            margin-bottom: 25px; 
+            font-size: 2rem; 
+            font-weight: 900; 
+            text-shadow: 0 0 10px var(--dynamic-color);
+        }
+
+        .btn-gold {
+            background-color: var(--dynamic-color);
+            color: #000;
+            border: none;
+            border-radius: 12px;
+            padding: 15px 35px;
+            font-size: 1.1rem;
+            font-weight: 900;
+            text-transform: uppercase;
+            cursor: pointer;
+            margin: 8px;
+            width: 300px;
+            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .btn-gold:hover {
+            transform: scale(1.05);
+            filter: brightness(1.2);
+            box-shadow: 0 0 20px var(--dynamic-color);
+        }
+
+        /* Cup Styling using Dynamic Color */
+        .cup-slot { position: relative; width: 140px; height: 180px; display: flex; justify-content: center; align-items: flex-end; }
+        .cup {
+            width: 100px; height: 140px;
+            background: linear-gradient(135deg, #2c3e50 0%, #000000 100%);
+            border-radius: 80px 80px 12px 12px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            cursor: pointer;
+            z-index: 10;
+            position: relative;
+            transition: all 0.3s ease;
+        }
+        .cup:hover { border-color: var(--dynamic-color); transform: translateY(-5px); }
+        .cup::after {
+            content: ''; position: absolute; top: 45%; left: -5%; width: 110%; height: 6px;
+            background: var(--dynamic-color);
+            box-shadow: 0 0 15px var(--dynamic-color);
+        }
+
+        .ball { width: 40px; height: 40px; background: white; border-radius: 50%; position: absolute; bottom: 10px; opacity: 0; z-index: 1; transition: 0.3s; }
+        .visible { opacity: 1; }
+        .lift { transform: translateY(-150px); }
+
+        .screen { display: none; flex-direction: column; align-items: center; width: 100%; }
+        .active { display: flex; }
+
+        #game-area { width: 100%; height: 250px; display: flex; justify-content: space-evenly; align-items: flex-end; margin-top: 20px; }
+    </style>
+</head>
+<body>
+
+    <div class="main-card">
+        <div class="content-layer">
+            
+            <div id="splash-screen" class="screen active">
+                <h1 id="main-title" class="label-header">MYSTIC SHELL SHUFFLE</h1>
+                <button class="btn-gold" onclick="showScreen('player-screen')">ENTER THE GAME</button>
+            </div>
+
+            <div id="player-screen" class="screen">
+                <div class="label-header">SELECT PLAYERS</div>
+                <button class="btn-gold" onclick="setPlayers(1)">SOLO (P1)</button>
+                <button class="btn-gold" onclick="setPlayers(2)">2 PLAYERS</button>
+                <button class="btn-gold" onclick="setPlayers(3)">3 PLAYERS</button>
+                <button class="btn-gold" onclick="setPlayers(4)">4 PLAYERS</button>
+            </div>
+
+            <div id="game-screen" class="screen">
+                <div id="game-area"></div>
+                <button id="footer-start-btn" class="btn-gold" onclick="startGame()">START SHUFFLE</button>
+                <p id="msg" style="margin-top:20px; font-weight:bold;">Watch the ball!</p>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // --- DYNAMIC COLOR LOGIC ---
+        window.addEventListener('mousemove', (e) => {
+            const hue = (e.clientX / window.innerWidth) * 360;
+            const newColor = `hsl(${hue}, 100%, 50%)`;
+            document.documentElement.style.setProperty('--dynamic-color', newColor);
+        });
+
+        // --- BASIC GAME LOGIC ---
+        let ballIndex = 0;
+
+        function showScreen(id) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById(id).classList.add('active');
+            if(id === 'game-screen') initBoard();
+        }
+
+        function setPlayers(n) {
+            showScreen('game-screen');
+        }
+
+        function initBoard() {
+            const area = document.getElementById('game-area');
+            area.innerHTML = '';
+            for(let i=0; i<3; i++) {
+                const slot = document.createElement('div');
+                slot.className = 'cup-slot';
+                slot.innerHTML = `<div class="ball" id="ball-${i}"></div><div class="cup" onclick="guess(${i})"></div>`;
+                area.appendChild(slot);
+            }
+        }
+
+        async function startGame() {
+            const btn = document.getElementById('footer-start-btn');
+            btn.style.display = 'none';
+            
+            ballIndex = Math.floor(Math.random() * 3);
+            const ball = document.getElementById(`ball-${ballIndex}`);
+            const cups = document.querySelectorAll('.cup');
+
+            // Lift cups to show ball
+            cups.forEach(c => c.classList.add('lift'));
+            ball.classList.add('visible');
+            
+            setTimeout(() => {
+                cups.forEach(c => c.classList.remove('lift'));
+                setTimeout(() => {
+                    ball.classList.remove('visible');
+                    alert("Imagine them shuffling! (Add your shuffle logic here)");
+                }, 600);
+            }, 1000);
+        }
+
+        function guess(i) {
+            const cups = document.querySelectorAll('.cup');
+            const ball = document.getElementById(`ball-${ballIndex}`);
+            cups.forEach(c => c.classList.add('lift'));
+            ball.classList.add('visible');
+            
+            if(i === ballIndex) {
+                document.getElementById('msg').innerText = "YOU WON!";
+            } else {
+                document.getElementById('msg').innerText = "MISSED!";
+            }
+            
+            setTimeout(() => {
+                document.getElementById('footer-start-btn').style.display = 'block';
+            }, 2000);
+        }
+    </script>
+</body>
+</html>
